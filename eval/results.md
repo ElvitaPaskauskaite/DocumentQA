@@ -139,10 +139,27 @@ The keyword check passed a wrong yes/no answer 3 times (proc-05 in Experiment 3,
 
 **Re-scored on the final setup:** answer correct 11/15 by the scorer, the same as the hand check, with the same answers word for word as the run before the change. None of the current answers was a wrong yes/no, so the number didn't move. Unit tests built around the recorded phrases of the three wrong answers show that the new check rejects them. The held-out set was labelled but not re-run, so it has still been used only once.
 
+## Experiment 6: amount comparisons done in Java
+
+**Change:** `RangeChecker` finds the one euro amount in the question, reads the ranges in each retrieved paragraph from the policy wording ("under", "or more", "or less", "up to", "over") and decides in Java whether the amount is inside each one. With `prompt.comparison-hints=true` these results are added to the prompt, e.g. `€4,000 is inside "€1,000 or more but under €10,000" [procurement_policy.txt#4]`. Questions without exactly one amount get the old prompt. Everything else is the final setup. The new held-out set (`heldout-comparisons.json`, 7 questions comparing an amount, days or a date with a rule) was committed before this code, and the code was committed before any run.
+
+| Measure (by hand) | Main, off | Main, on | New held-out, off | New held-out, on | Old held-out, on (second use) |
+|---|---|---|---|---|---|
+| Expected chunk retrieved (top 3) | 15/15 | 15/15 | 7/7 | 7/7 | 4/4 |
+| Expected chunk cited | 12/15 | 11/15 | 6/7 | 6/7 | 3/4 |
+| Answer correct | 11/15 | 10/15 | 3/7 | 2/7 | 2/4 |
+| Answerable question wrongly refused | 1/15 | 2/15 | 1/7 | 1/7 | 0/4 |
+
+**What changed:** the model ignored hints that pointed to the right answer: proc-01 (€4,000) and proc-02 (exactly €1,000) still answered "one quote" from #3, although the hint said the amount is outside "under €1,000". It followed hints that were true but about a rule that didn't apply: cmp-05 (€190 hotel in Cork) was correct without hints, but given "€190 is inside 'up to €215'" (the limit outside Ireland) it answered "reimbursed in full"; held-01 (€700 on the company card) answered from the purchase-quote rule, because €700 is inside "under €1,000". proc-05 (€80 gift) went from correct to refused. Questions without a single amount gave the same answers as without hints. With 7 questions, one answer is the whole difference on the new held-out set.
+
+**Scorer vs hand check:** the scorer gave 2/7 and 1/7 on the new held-out set. It missed cmp-03 both times: "You do not need an itemised receipt" is a correct "no", but "do not need" is not on the scorer's negative list. The list was not changed, because that would tune the scorer on a held-out answer. With hints, cmp-03 starts "Yes, …" and then says the receipt is not needed; it is counted as correct by its conclusion.
+
+**Decision:** rejected; `prompt.comparison-hints` stays `false`. The comparison was never the only problem: choosing which rule applies to the question is, and each hint, though true, gave the model one more rule to choose from. Experiment 7 (dropping paragraphs whose range doesn't contain the amount) was not run: on held-01 it would drop the card rule (€700 is outside "under €500") and keep the wrong one. That is a prediction from these answers, not a measurement. A fix would need each rule to say what it applies to (cards, gifts, purchases), i.e. rules stored as structured data instead of read from sentences.
+
 ## What I'd improve next
 
 - **Scorer:** the yes/no check is still a keyword rule. A "yes" with a negative condition ("yes, but you must not…") would be read as "no" (pinned by a unit test), so results are still checked by hand.
-- **Comparisons:** try a model that is better at arithmetic, or pre-extract amounts and dates in code and compare them there, instead of asking the model.
+- **Comparisons:** moving the comparison into code (Experiment 6) didn't help, because the model still chooses which rule applies. Next would be rules stored as structured data (what each rule applies to and its range), so code can pick the rule as well as compare the amount.
 - **More unanswerable questions**, so that excluding header paragraphs and tuning min-score can be measured.
 
 ## Not tested
