@@ -24,11 +24,23 @@ public class InMemoryVectorStore implements VectorStore {
 
 	@Override
 	public List<EmbeddingScore> search(double[] queryVector, int topK) {
+		return rank(queryVector, topK, null);
+	}
 
+	@Override
+	public List<EmbeddingScore> search(double[] queryVector, int topK, String group) {
+		return rank(queryVector, topK, group);
+	}
+
+	// Brute force: compare the query with every stored vector the asker may see.
+	// group == null means no filter
+	private List<EmbeddingScore> rank(double[] queryVector, int topK, String group) {
 		List<EmbeddingScore> scored = new ArrayList<>();
-
-		// Brute force: compare the query with every stored vector
 		for (Entry entry : entries.values()) {
+			// Skipped before scoring, so a restricted chunk can't take a place in the top k
+			if (group != null && !entry.chunk().isVisibleTo(group)) {
+				continue;
+			}
 			double score = VectorMath.cosineSimilarity(queryVector, entry.vector());
 			scored.add(new EmbeddingScore(entry.chunk(), score));
 		}

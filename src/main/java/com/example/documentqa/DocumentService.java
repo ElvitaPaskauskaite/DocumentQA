@@ -1,5 +1,5 @@
 package com.example.documentqa;
-
+import java.util.ArrayList;
 import java.util.List;
 
 // Adds, replaces and removes single documents while the app runs, so a changed policy
@@ -20,14 +20,23 @@ public class DocumentService {
 		this.search = search;
 	}
 
-	// Splits and embeds the text, then replaces any older version of the document.
-	// Returns how many chunks it was split into
+	// Uploads a document everyone may see
 	public int upload(String name, String content) throws Exception {
+		return upload(name, content, TextChunk.EVERYONE);
+	}
+
+	// Splits and embeds the text, tags every chunk with the access group, then replaces any
+	// older version of the document. Returns how many chunks it was split into
+	public int upload(String name, String content, String group) throws Exception {
 		checkName(name);
 		if (content == null || content.isBlank()) {
 			throw new IllegalArgumentException("Document " + name + " has no text");
 		}
-		List<TextChunk> chunks = splitter.split(new Document(name, content));
+		List<TextChunk> chunks = new ArrayList<>();
+		for (TextChunk chunk : splitter.split(new Document(name, content))) {
+			// TextChunk rejects a badly written group, which reaches the client as a 400
+			chunks.add(new TextChunk(chunk.getSourceName(), chunk.getPosition(), chunk.getContent(), group));
+		}
 		search.replaceDocument(name, chunks);
 		return chunks.size();
 	}

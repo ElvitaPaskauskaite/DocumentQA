@@ -26,6 +26,11 @@ public interface VectorStore {
 	// Return the topK chunks most similar to queryVector, best first.
 	List<EmbeddingScore> search(double[] queryVector, int topK);
 
+	// Like search, but only over chunks a member of group may see (TextChunk.isVisibleTo).
+	// Filtered before ranking, so restricted text never takes a place in the results.
+	// The search above stays unfiltered for Main and the Evaluator
+	List<EmbeddingScore> search(double[] queryVector, int topK, String group);
+
 	// How many chunks are stored
 	int size();
 

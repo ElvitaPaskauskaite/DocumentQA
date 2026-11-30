@@ -97,4 +97,25 @@ class AnswerServiceTest {
         assertEquals(List.of("travel.txt#5"), keys(answer.citedSources()));
         assertEquals(List.of("travel.txt#11"), keys(answer.uncitedSources()));
     }
+
+    @Test
+    void restrictedParagraphNeverReachesAnotherGroupsPrompt() throws Exception {
+        // The Finance-only paragraph is the best match, so only the filter can keep it out
+        FakeEmbeddingModel embeddings = new FakeEmbeddingModel()
+                .with("Finance staff may book business class.", 1, 0)
+                .with("Hotel limit is €215.", 1, 1)
+                .with("What is the hotel limit?", 1, 0);
+        SemanticSearchService groupSearch = new SemanticSearchService(embeddings, new InMemoryVectorStore());
+        groupSearch.index(List.of(
+                new TextChunk("finance_travel.txt", 1, "Finance staff may book business class.", "FINANCE"),
+                new TextChunk("travel.txt", 5, "Hotel limit is €215.")));
+        FakeChatModel chat = new FakeChatModel("Some answer.");
+        AnswerService service = new AnswerService(groupSearch, new PromptBuilder(), chat, 3, 0.5);
+
+        service.answer("What is the hotel limit?", "HR");
+        assertFalse(chat.getLastPrompt().contains("business class"));
+
+        service.answer("What is the hotel limit?", "FINANCE");
+        assertTrue(chat.getLastPrompt().contains("business class"));
+    }
 }

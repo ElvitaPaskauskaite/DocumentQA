@@ -105,4 +105,23 @@ class InMemoryVectorStoreTest {
         assertEquals(0, store.removeSource("missing.txt"));
         assertEquals(1, store.size());
     }
+
+    @Test
+    void groupSearchNeverReturnsAnotherGroupsChunks() {
+        // The Finance chunk is the best match, so a filter applied after ranking would leak it
+        store.add(new TextChunk("finance.txt", 1, "Finance only", "FINANCE"), new double[] {1, 0});   // 1.0
+        store.add(new TextChunk("doc.txt", 1, "For everyone"), new double[] {0, 1});                  // 0.0
+
+        assertEquals(List.of("doc.txt#1"), keys(store.search(query, 3, "ALL")));
+        assertEquals(List.of("doc.txt#1"), keys(store.search(query, 3, "HR")));
+        assertEquals(List.of("finance.txt#1", "doc.txt#1"), keys(store.search(query, 3, "FINANCE")));
+    }
+
+    @Test
+    void unfilteredSearchStillSeesEveryChunk() {
+        store.add(new TextChunk("finance.txt", 1, "Finance only", "FINANCE"), new double[] {1, 0});
+        store.add(new TextChunk("doc.txt", 1, "For everyone"), new double[] {0, 1});
+
+        assertEquals(2, store.search(query, 3).size());
+    }
 }

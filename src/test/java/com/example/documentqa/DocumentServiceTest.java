@@ -60,4 +60,12 @@ class DocumentServiceTest {
         assertEquals(0, service.delete("remote_work_policy.txt"));   // already gone
         assertEquals(0, store.size());
     }
+
+    @Test
+    void uploadedChunksCarryTheirGroup() throws Exception {
+        service.upload("finance_rules.txt", TWO_PARAGRAPHS, "FINANCE");
+
+        assertEquals(0, store.search(new double[] {1, 0}, 3, "HR").size());
+        assertEquals(2, store.search(new double[] {1, 0}, 3, "FINANCE").size());
+    }
 }

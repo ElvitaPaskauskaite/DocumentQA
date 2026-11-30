@@ -43,6 +43,7 @@ public class HanaVectorStore implements VectorStore, AutoCloseable {
 		this.dimensions = dimensions;
 		this.connection = settings.connect();
 		createTableIfMissing();
+		addAccessGroupColumnIfMissing();
 		nextOrder = highestOrder() + 1;
 	}
 
@@ -50,31 +51,33 @@ public class HanaVectorStore implements VectorStore, AutoCloseable {
 	public void add(TextChunk chunk, double[] vector) {
 		checkDimensions(vector);
 		try {
-			// Same key again: replace the text and vector but keep its original order,
+			// Same key again: replace the text, group and vector but keep its original order,
 			// as LinkedHashMap.put does. Only a new key gets a new row
 			String update = "UPDATE " + table + " SET SOURCE_NAME = ?, POSITION = ?, CONTENT = ?, "
-					+ "EMBEDDING = " + VECTOR_PARAMETER + " WHERE CHUNK_KEY = ?";
+					+ "ACCESS_GROUP = ?, EMBEDDING = " + VECTOR_PARAMETER + " WHERE CHUNK_KEY = ?";
 			try (PreparedStatement statement = connection.prepareStatement(update)) {
 				statement.setString(1, chunk.getSourceName());
 				statement.setInt(2, chunk.getPosition());
 				statement.setString(3, chunk.getContent());
-				statement.setBytes(4, toBytes(vector));
-				statement.setString(5, chunk.getKey());
+				statement.setString(4, chunk.getAccessGroup());
+				statement.setBytes(5, toBytes(vector));
+				statement.setString(6, chunk.getKey());
 				if (statement.executeUpdate() > 0) {
 					return;
 				}
 			}
 
 			String insert = "INSERT INTO " + table
-					+ " (CHUNK_KEY, SOURCE_NAME, POSITION, CONTENT, EMBEDDING, INSERT_ORDER) "
-					+ "VALUES (?, ?, ?, ?, " + VECTOR_PARAMETER + ", ?)";
+					+ " (CHUNK_KEY, SOURCE_NAME, POSITION, CONTENT, ACCESS_GROUP, EMBEDDING, INSERT_ORDER) "
+					+ "VALUES (?, ?, ?, ?, ?, " + VECTOR_PARAMETER + ", ?)";
 			try (PreparedStatement statement = connection.prepareStatement(insert)) {
 				statement.setString(1, chunk.getKey());
 				statement.setString(2, chunk.getSourceName());
 				statement.setInt(3, chunk.getPosition());
 				statement.setString(4, chunk.getContent());
-				statement.setBytes(5, toBytes(vector));
-				statement.setLong(6, nextOrder++);
+				statement.setString(5, chunk.getAccessGroup());
+				statement.setBytes(6, toBytes(vector));
+				statement.setLong(7, nextOrder++);
 				statement.executeUpdate();
 			}
 		} catch (SQLException e) {
@@ -84,23 +87,38 @@ public class HanaVectorStore implements VectorStore, AutoCloseable {
 
 	@Override
 	public List<EmbeddingScore> search(double[] queryVector, int topK) {
+		return query(queryVector, topK, null);
+	}
+
+	@Override
+	public List<EmbeddingScore> search(double[] queryVector, int topK, String group) {
+		return query(queryVector, topK, group);
+	}
+
+	// HANA computes every similarity and returns only the best topK rows. With a group, the
+	// WHERE clause drops rows the asker may not see before ranking (the same rule as
+	// TextChunk.isVisibleTo). topK is an int and EVERYONE a constant, so both are safe in the
+	// SQL text; the group itself is a ? parameter
+	private List<EmbeddingScore> query(double[] queryVector, int topK, String group) {
 		checkDimensions(queryVector);
 		List<EmbeddingScore> results = new ArrayList<>();
 		if (topK <= 0) {
 			return results;
 		}
-
-		// HANA computes every similarity and returns only the best topK rows.
-		// topK is an int, so putting it in the SQL text is safe
-		String sql = "SELECT TOP " + topK + " SOURCE_NAME, POSITION, CONTENT, "
+		String where = group == null ? "" : "WHERE ACCESS_GROUP IN ('" + TextChunk.EVERYONE + "', ?) ";
+		String sql = "SELECT TOP " + topK + " SOURCE_NAME, POSITION, CONTENT, ACCESS_GROUP, "
 				+ "COSINE_SIMILARITY(EMBEDDING, " + VECTOR_PARAMETER + ") AS SCORE "
-				+ "FROM " + table + " ORDER BY SCORE DESC, INSERT_ORDER ASC";
+				+ "FROM " + table + " " + where + "ORDER BY SCORE DESC, INSERT_ORDER ASC";
 		try (PreparedStatement statement = connection.prepareStatement(sql)) {
+			// The vector's ? comes first in the SQL text, the group's second
 			statement.setBytes(1, toBytes(queryVector));
+			if (group != null) {
+				statement.setString(2, group);
+			}
 			try (ResultSet rows = statement.executeQuery()) {
 				while (rows.next()) {
-					TextChunk chunk = new TextChunk(rows.getString("SOURCE_NAME"),
-							rows.getInt("POSITION"), rows.getString("CONTENT"));
+					TextChunk chunk = new TextChunk(rows.getString("SOURCE_NAME"), rows.getInt("POSITION"),
+							rows.getString("CONTENT"), rows.getString("ACCESS_GROUP"));
 					results.add(new EmbeddingScore(chunk, rows.getDouble("SCORE")));
 				}
 			}
@@ -109,7 +127,6 @@ public class HanaVectorStore implements VectorStore, AutoCloseable {
 		}
 		return results;
 	}
-
 	@Override
 	public int size() {
 		try (Statement statement = connection.createStatement();
@@ -167,7 +184,27 @@ public class HanaVectorStore implements VectorStore, AutoCloseable {
 					+ "POSITION INTEGER NOT NULL, "
 					+ "CONTENT NCLOB NOT NULL, "
 					+ "EMBEDDING REAL_VECTOR(" + dimensions + ") NOT NULL, "
-					+ "INSERT_ORDER BIGINT NOT NULL)");
+					+ "INSERT_ORDER BIGINT NOT NULL, "
+					+ "ACCESS_GROUP NVARCHAR(50) DEFAULT 'ALL' NOT NULL)");
+		}
+	}
+
+	// Tables created before access groups existed (CHUNK_VECTORS_768, TEST_CHUNK_VECTORS)
+	// get the column once. Their rows become 'ALL', which is what they were in practice
+	private void addAccessGroupColumnIfMissing() throws SQLException {
+		String check = "SELECT COUNT(*) FROM SYS.TABLE_COLUMNS WHERE SCHEMA_NAME = CURRENT_SCHEMA "
+				+ "AND TABLE_NAME = ? AND COLUMN_NAME = 'ACCESS_GROUP'";
+		try (PreparedStatement statement = connection.prepareStatement(check)) {
+			statement.setString(1, table);
+			try (ResultSet result = statement.executeQuery()) {
+				result.next();
+				if (result.getInt(1) > 0) {
+					return;
+				}
+			}
+		}
+		try (Statement statement = connection.createStatement()) {
+			statement.execute("ALTER TABLE " + table + " ADD (ACCESS_GROUP NVARCHAR(50) DEFAULT 'ALL' NOT NULL)");
 		}
 	}
 

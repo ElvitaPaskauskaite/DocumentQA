@@ -17,8 +17,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class DocumentController {
 
-	// The JSON body the client sends: {"name": "remote_work_policy.txt", "content": "..."}
-	public record DocumentRequest(String name, String content) {}
+	// The JSON body the client sends: {"name": "...", "content": "...", "group": "FINANCE"}.
+	// group is optional; without it everyone may see the document
+	public record DocumentRequest(String name, String content, String group) {}
 
 	// What the client gets back: how many chunks of the document are now searchable
 	public record DocumentResponse(String name, int chunks) {}
@@ -33,7 +34,9 @@ public class DocumentController {
 	// Adds the document, or replaces it if one with the same name is already indexed
 	@PostMapping("/documents")
 	public DocumentResponse upload(@RequestBody DocumentRequest request) throws Exception {
-		int chunks = documentService.upload(request.name(), request.content());
+		// No group in the request means a document for everyone
+		String group = request.group() == null ? TextChunk.EVERYONE : request.group();
+		int chunks = documentService.upload(request.name(), request.content(), group);
 		return new DocumentResponse(request.name(), chunks);
 	}
 

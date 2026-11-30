@@ -55,26 +55,33 @@ public class SemanticSearchService {
 		return vectors;
 	}
 
-	// Embed the question and let the store return the best topK
+	// Embed the question and let the store return the best topK. No access filter:
+	// for Main and the Evaluator, where every document is for everyone
 	public List<EmbeddingScore> search(String query, int topK) throws Exception {
-
-		// Searching before indexing would silently return nothing useful
-		if (store.size() == 0) {
-			throw new IllegalStateException("No chunks indexed. Call index() first.");
-		}
-
-		// Embed the question with the same model used for the chunks
-		double[] queryVector = model.embed(query);
-
-		return store.search(queryVector, topK);
+		return store.search(embedQuery(query), topK);
 	}
 
 	// Same as search(), but drops chunks scoring below minScore,
 	// so off-topic questions return nothing instead of noise
 	public List<EmbeddingScore> search(String query, int topK, double minScore) throws Exception {
+		return aboveMinScore(search(query, topK), minScore);
+	}
 
-		List<EmbeddingScore> top = search(query, topK);
+	// For one asker: only chunks their group may see are ranked at all (used by the REST API)
+	public List<EmbeddingScore> search(String query, int topK, double minScore, String group) throws Exception {
+		return aboveMinScore(store.search(embedQuery(query), topK, group), minScore);
+	}
 
+	private double[] embedQuery(String query) throws Exception {
+		// Searching before indexing would silently return nothing useful
+		if (store.size() == 0) {
+			throw new IllegalStateException("No chunks indexed. Call index() first.");
+		}
+		// Embed the question with the same model used for the chunks
+		return model.embed(query);
+	}
+
+	private static List<EmbeddingScore> aboveMinScore(List<EmbeddingScore> top, double minScore) {
 		List<EmbeddingScore> filtered = new ArrayList<>();
 		for (EmbeddingScore s : top) {
 			if (s.getScore() >= minScore) {

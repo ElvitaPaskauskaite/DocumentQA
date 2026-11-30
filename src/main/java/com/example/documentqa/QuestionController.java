@@ -18,8 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class QuestionController {
 
-	// The JSON body the client sends: {"question": "..."}
-	public record QuestionRequest(String question) {}
+	// The JSON body the client sends: {"question": "...", "group": "FINANCE"}. group is optional
+	public record QuestionRequest(String question, String group) {}
 
 	// One retrieved paragraph. "cited" says whether the answer actually used it,
 	// so a client can show the real sources and flag the rest, as Main does
@@ -61,7 +61,10 @@ public class QuestionController {
 		if (request.question() == null || request.question().isBlank()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "question must not be blank");
 		}
-		return QuestionResponse.from(answerService.answer(request.question()));
+		// No group means the asker only sees documents for everyone. The client states its own
+		// group because there is no login yet; a real system would take it from the signed-in user
+		String group = request.group() == null ? TextChunk.EVERYONE : request.group();
+		return QuestionResponse.from(answerService.answer(request.question(), group));
 	}
 
 	// Both Ollama classes throw IOException when Ollama can't be reached or returns an error.

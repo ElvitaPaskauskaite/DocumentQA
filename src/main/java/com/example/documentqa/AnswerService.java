@@ -22,11 +22,18 @@ public class AnswerService {
 	}
 
 	// Returns the answer text AND the chunks it was based on,
-	// so callers can show sources without searching a second time
+	// so callers can show sources without searching a second time.
+	// No access filter: for Main and the Evaluator
 	public Answer answer(String question) throws Exception {
+		return answerFrom(question, search.search(question, topK, minScore));
+	}
 
-		List<EmbeddingScore> results = search.search(question, topK, minScore);
+	// For one asker: only paragraphs their group may see can reach the prompt (the REST API)
+	public Answer answer(String question, String group) throws Exception {
+		return answerFrom(question, search.search(question, topK, minScore, group));
+	}
 
+	private Answer answerFrom(String question, List<EmbeddingScore> results) throws Exception {
 		// Nothing relevant: don't call the LLM at all, and there are no sources
 		if (results.isEmpty()) {
 			return new Answer("I couldn't find anything relevant in the documents.", List.of());

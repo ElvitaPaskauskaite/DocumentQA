@@ -64,4 +64,10 @@ class DocumentControllerTest {
 
         upload(down, UPLOAD).andExpect(status().isServiceUnavailable());
     }
+
+    @Test
+    void badlyWrittenGroupIsABadRequest() throws Exception {
+        upload(mvc, "{\"name\":\"finance_rules.txt\",\"content\":\"Staff may work from home 2 days a week.\","
+                + "\"group\":\"finance\"}").andExpect(status().isBadRequest());
+    }
 }
