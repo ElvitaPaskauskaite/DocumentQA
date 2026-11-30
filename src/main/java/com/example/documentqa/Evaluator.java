@@ -49,9 +49,11 @@ public class Evaluator {
             if (question.answerable()) {
                 boolean hit = AnswerScorer.retrievedExpectedSource(question, answer);
                 boolean citedExpected = AnswerScorer.citedExpectedSource(question, answer);
-                // A refusal can't count as correct, even if it happens to contain a fact word
-                boolean factsCorrect = AnswerScorer.containsExpectedFacts(question, answer) && !refused;
-
+                // A refusal can't count as correct, even if it happens to contain a fact word.
+                // A yes/no question must also give the right yes or no, not just the number
+                boolean factsCorrect = AnswerScorer.containsExpectedFacts(question, answer)
+                        && AnswerScorer.matchesExpectedAnswer(question, answer) && !refused;
+                
                 answerable++;
                 if (hit) retrieved++;
                 if (citedExpected) cited++;
@@ -77,7 +79,7 @@ public class Evaluator {
         System.out.println();
         System.out.println("Retrieved expected chunk (top " + config.getTopK() + "): " + retrieved + "/" + answerable);
         System.out.println("Cited expected chunk:               " + cited + "/" + answerable);
-        System.out.println("Answer contains expected facts:     " + correct + "/" + answerable);
+        System.out.println("Answer correct (facts and yes/no):  " + correct + "/" + answerable);
         System.out.println("Refused an answerable question:     " + wrongRefusals + "/" + answerable);
         System.out.println("Refused an unanswerable question:   " + correctRefusals + "/" + unanswerable);
     }

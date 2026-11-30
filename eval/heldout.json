@@ -5,7 +5,8 @@
     "answerable": true,
     "expectedSources": ["procurement_policy.txt#12"],
     "expectedFacts": [["500"]],
-    "tests": "Comparing an amount with a limit, on a rule not used for tuning"
+	"tests": "Comparing an amount with a limit, on a rule not used for tuning",
+	"expectedAnswer": "no"
   },
   {
     "id": "held-02",
@@ -20,8 +21,9 @@
     "question": "Can I claim a taxi home at 23:30 after a work event?",
     "answerable": true,
     "expectedSources": ["travel_expenses_policy.txt#8"],
-        "expectedFacts": [["22:00", "10 pm", "10pm", "10:00"]],
-    "tests": "Comparing a time with a rule"
+    "expectedFacts": [["22:00", "10 pm", "10pm", "10:00"]],
+	"tests": "Comparing a time with a rule",
+	"expectedAnswer": "yes"
   },
   {
     "id": "held-04",

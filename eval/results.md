@@ -133,9 +133,15 @@ Two runs gave word-for-word identical answers.
 
 **Decision:** kept as an option; in-memory stays the default so documents stay local unless HANA is chosen. At 39 paragraphs the database adds no quality, as expected. What it adds is that the vectors persist and the search runs in a database that can hold far more of them, next to other business data.
 
+## Scorer change: checking yes/no answers
+
+The keyword check passed a wrong yes/no answer 3 times (proc-05 in Experiment 3, held-01, held-03), because the limit's number appears in both a yes and a no answer. Yes/no questions now have an `expectedAnswer` ("yes" or "no", checked against the policy wording): proc-05, leave-02 and leave-04 in the main set, held-01 and held-03 in the held-out set. An answer counts as "no" if it starts with "no" or contains a clear negative such as "cannot"; a refusal counts as neither.
+
+**Re-scored on the final setup:** answer correct 11/15 by the scorer, the same as the hand check, with the same answers word for word as the run before the change. None of the current answers was a wrong yes/no, so the number didn't move. Unit tests built around the recorded phrases of the three wrong answers show that the new check rejects them. The held-out set was labelled but not re-run, so it has still been used only once.
+
 ## What I'd improve next
 
-- **Scorer:** the keyword check marked a wrong yes/no answer as correct 3 times (proc-05 with llama3.1:8b, held-01, held-03), because the number appears whether the answer is yes or no. An `expectedAnswer` field (yes/no) would catch this.
+- **Scorer:** the yes/no check is still a keyword rule. A "yes" with a negative condition ("yes, but you must not…") would be read as "no" (pinned by a unit test), so results are still checked by hand.
 - **Comparisons:** try a model that is better at arithmetic, or pre-extract amounts and dates in code and compare them there, instead of asking the model.
 - **More unanswerable questions**, so that excluding header paragraphs and tuning min-score can be measured.
 

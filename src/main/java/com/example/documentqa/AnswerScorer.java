@@ -1,6 +1,7 @@
 package com.example.documentqa;
 
 import java.util.Locale;
+import java.util.List;
 
 /**
  * Scoring rules for the evaluation. Each method compares one Answer with the
@@ -53,5 +54,29 @@ public final class AnswerScorer {
         String text = answer.text().toLowerCase(Locale.ROOT).replace('\u2019', '\'');
         return text.contains("i don't know")
                 || text.contains("couldn't find anything relevant");
+    }
+
+    // Phrases that turn an answer into a "no". The bare word "not" is left out on
+    // purpose, because yes answers use it too ("yes, as long as it's not over €50")
+    private static final List<String> NEGATIVES = List.of(
+            "cannot", "can't", "not allowed", "not permitted", "may not", "must not");
+
+    /**
+     * Yes/no check, only for questions with an expectedAnswer (the others always pass).
+     * An answer counts as "no" if its first word is "no" or it contains a clear
+     * negative, and as "yes" otherwise. A refusal is neither, so it never matches.
+     */
+    public static boolean matchesExpectedAnswer(EvalQuestion question, Answer answer) {
+        if (question.expectedAnswer() == null) {
+            return true;
+        }
+        if (refused(answer)) {
+            return false;
+        }
+        String text = answer.text().toLowerCase(Locale.ROOT).replace('\u2019', '\'');
+        // \b = end of a word, so "none" or "normally" at the start doesn't count as "no".
+        // (?s) lets .* run over line breaks in a longer answer
+        boolean saysNo = text.matches("(?s)no\\b.*") || NEGATIVES.stream().anyMatch(text::contains);
+        return question.expectedAnswer().equals(saysNo ? "no" : "yes");
     }
 }

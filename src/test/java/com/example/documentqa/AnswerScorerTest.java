@@ -18,7 +18,12 @@ class AnswerScorerTest {
     }
 
     private static EvalQuestion question(List<String> sources, List<List<String>> facts) {
-        return new EvalQuestion("t", "Q?", true, sources, facts, "test");
+        return new EvalQuestion("t", "Q?", true, sources, facts, "test", null);
+    }
+    
+    // A yes/no question; only the expected answer matters here
+    private static EvalQuestion yesNo(String expected) {
+        return new EvalQuestion("t", "Q?", true, List.of(), List.of(), "test", expected);
     }
 
     @Test
@@ -95,5 +100,46 @@ class AnswerScorerTest {
         // wrong answer "one quote" used to pass the ["three", "3"] fact check
         Answer wrong = new Answer("You need one quote. [procurement_policy.txt#3]", List.of());
         assertFalse(AnswerScorer.containsExpectedFacts(LAPTOP, wrong));
+    }
+
+    @Test
+    void recordedYesNoFalsePositivesAreCaught() {
+        // Built around the phrases recorded in eval/results.md. The fact check
+        // passed all three, because the number appears in a yes and a no answer
+        assertFalse(AnswerScorer.matchesExpectedAnswer(yesNo("no"),
+                new Answer("The €80 gift can be accepted, as it is €30 less than the allowed €50.", List.of())));
+        assertFalse(AnswerScorer.matchesExpectedAnswer(yesNo("no"),
+                new Answer("A €700 purchase is below the €500 limit.", List.of())));
+        assertFalse(AnswerScorer.matchesExpectedAnswer(yesNo("yes"),
+                new Answer("A taxi at 23:30 can't be claimed, as taxis are only reimbursed after 22:00.", List.of())));
+    }
+
+    @Test
+    void realCorrectYesNoAnswersPass() {
+        // Today's llama3.2 answers. The second one means yes without saying "yes"
+        assertTrue(AnswerScorer.matchesExpectedAnswer(yesNo("no"),
+                new Answer("No, you cannot accept a gift worth €80 from a supplier, as it exceeds the limit of €50.", List.of())));
+        assertTrue(AnswerScorer.matchesExpectedAnswer(yesNo("yes"),
+                new Answer("Up to 5 unused days of annual leave may be carried over into the next leave year.", List.of())));
+    }
+
+    @Test
+    void refusalIsNeitherYesNorNo() {
+        assertFalse(AnswerScorer.matchesExpectedAnswer(yesNo("no"),
+                new Answer("I don't know based on the documents.", List.of())));
+    }
+
+    @Test
+    void questionWithoutExpectedAnswerAlwaysPasses() {
+        // Most questions aren't yes/no, so this check must not change their score
+        assertTrue(AnswerScorer.matchesExpectedAnswer(LAPTOP, new Answer("You need three quotes.", List.of())));
+    }
+
+    @Test
+    void knownLimitationNegativeConditionReadsAsNo() {
+        // A yes with a "must not" condition is read as no. Pinned on purpose:
+        // the check is still keywords, so the results are also checked by hand
+        assertFalse(AnswerScorer.matchesExpectedAnswer(yesNo("yes"),
+                new Answer("Yes, but you must not accept cash.", List.of())));
     }
 }

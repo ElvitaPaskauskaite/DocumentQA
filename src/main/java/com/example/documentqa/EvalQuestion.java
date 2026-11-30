@@ -9,6 +9,10 @@ import java.util.List;
  *
  * expectedFacts is a list of groups: every group must appear in the answer,
  * but any one word from a group is enough (e.g. ["three", "3"]).
+ * 
+ * expectedAnswer is "yes" or "no" for yes/no questions, and null otherwise.
+ * The fact check alone can't judge these: "50" appears in "yes, it's under €50"
+ * and in "no, it's over €50".
  */
 public record EvalQuestion(
         String id,
@@ -16,7 +20,8 @@ public record EvalQuestion(
         boolean answerable,
         List<String> expectedSources,
         List<List<String>> expectedFacts,
-        String tests) {
+        String tests,
+        String expectedAnswer) {
 
     // Defensive copies make the question immutable, so scoring code can't
     // change the expected results by accident. List.copyOf also rejects
@@ -24,5 +29,10 @@ public record EvalQuestion(
     public EvalQuestion {
         expectedSources = List.copyOf(expectedSources);
         expectedFacts = expectedFacts.stream().map(List::copyOf).toList();
+        // Optional: only yes/no questions set it. Anything other than "yes" or "no"
+        // is a typo in the JSON, so loading fails instead of scoring wrongly
+        if (expectedAnswer != null && !expectedAnswer.equals("yes") && !expectedAnswer.equals("no")) {
+            throw new IllegalArgumentException(id + ": expectedAnswer must be \"yes\" or \"no\", got " + expectedAnswer);
+        }
     }
 }

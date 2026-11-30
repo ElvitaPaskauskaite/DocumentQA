@@ -37,7 +37,8 @@
     "answerable": true,
     "expectedSources": ["procurement_policy.txt#11"],
     "expectedFacts": [["50"]],
-    "tests": "Yes/no answer that depends on a limit"
+	"tests": "Yes/no answer that depends on a limit",
+	"expectedAnswer": "no"
   },
   {
     "id": "travel-01",
@@ -93,7 +94,8 @@
     "answerable": true,
     "expectedSources": ["annual_leave_policy.txt#7"],
     "expectedFacts": [["5", "five"], ["31 march"]],
-    "tests": "Answer needs two facts from one paragraph"
+	"tests": "Answer needs two facts from one paragraph",
+	"expectedAnswer": "yes"
   },
   {
     "id": "leave-03",
@@ -109,7 +111,8 @@
     "answerable": true,
     "expectedSources": ["annual_leave_policy.txt#10"],
     "expectedFacts": [["cannot", "can't", "not"]],
-    "tests": "'Part-time' is a distractor; the Finance quarter-close rule decides it"
+	"tests": "'Part-time' is a distractor; the Finance quarter-close rule decides it",
+	"expectedAnswer": "no"
   },
   {
     "id": "leave-05",
