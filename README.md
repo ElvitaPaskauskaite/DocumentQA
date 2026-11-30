@@ -2,7 +2,7 @@
 
 ![Tests](https://github.com/ElvitaPaskauskaite/DocumentQA/actions/workflows/ci.yml/badge.svg)
 
-DocumentQA answers questions about a set of company policy documents. Each answer is based only on the documents, cites the paragraph it came from, and says "I don't know" when the documents don't cover the question. The models run locally with [Ollama](https://ollama.com), and by default everything stays on the machine; the paragraph vectors can optionally be stored and searched in SAP HANA Cloud. It can be used from the Console or through a small REST API built with Spring Boot.
+DocumentQA answers questions about a set of company policy documents. Each answer is based only on the documents, cites the paragraph it came from, and says "I don't know" when the documents don't cover the question. The models run locally with [Ollama](https://ollama.com), and by default everything stays on the machine; the paragraph vectors can optionally be stored and searched in SAP HANA Cloud. It can be used from the Console or through a small REST API built with Spring Boot, which can also add and delete documents and limit a document to one group of employees.
 
 It is a working prototype of the retrieval-augmented generation pattern (find the relevant text first, then ask a language model to answer from it). I built it from first principles in Java 21, without a RAG framework. It was tested on a small fictional corpus of 3 policies (39 paragraphs) and measured with an evaluation set of 20 questions. On the final setup, the right paragraph was retrieved for 15/15 answerable questions, 11/15 answers were correct when checked by hand, and 5/5 unanswerable questions were correctly refused.
 
@@ -87,6 +87,7 @@ ollama pull llama3.2
 | `embeddings.cache-file` | `cache/embeddings.json` | Saved vectors |
 | `chunk.max-words` / `chunk.overlap-words` | `120` / `20` | Chunk size limits |
 | `vector.store` | `memory` | Where vectors are stored and searched: `memory` or `hana` (SAP HANA Cloud) |
+| `prompt.comparison-hints` | `false` | `true` adds amount comparisons done in Java to the prompt (Experiment 6, rejected) |
 
 A missing or blank setting stops the program with an error naming the key.
 
@@ -127,10 +128,13 @@ Documents are loaded and indexed once at startup, and the server listens on `htt
 | Request | Response |
 |---|---|
 | `GET /health` | `{"status":"UP"}`: the web server is running (it doesn't check Ollama) |
-| `POST /questions` with `{"question": "..."}` | The answer, plus every retrieved paragraph with its score and whether the answer cited it |
-| Blank or missing `question` | 400 Bad Request |
+| `POST /questions` with `{"question": "...", "group": "FINANCE"}` | The answer, plus every retrieved paragraph with its score and whether the answer cited it. `group` is optional: without it, only documents for everyone are searched |
+| `POST /documents` with `{"name": "remote_work_policy.txt", "content": "...", "group": "FINANCE"}` | Splits, embeds and adds the document, or replaces one with the same name: `{"name": "...", "chunks": 2}`. `group` is optional |
+| `DELETE /documents/{name}` | 204 if the document was removed, 404 if there was none |
+| Blank question, bad document name, empty text, or a group that isn't upper-case letters | 400 Bad Request |
 | Ollama not reachable | 503 Service Unavailable |
 
+There is no login yet: the client states its own group (see Limitations).
 Example:
 
 ```
@@ -161,11 +165,10 @@ Response (formatted, scores rounded, two paragraphs shortened):
 mvn test
 ```
 
-105 tests (JUnit Jupiter). They fall into two kinds:
+155 tests (JUnit Jupiter). They fall into two kinds:
 
-- **Unit tests** use test doubles (`FakeEmbeddingModel`, `FakeChatModel`) instead of Ollama, so they are fast and give the same result every time. They cover cosine similarity edge cases (such as the zero vector), chunking, the vector store, search and the minimum score, prompt building, citation checking, the embedding cache, configuration errors, the evaluation's loader and scoring rules, and the REST API's status codes and JSON (with MockMvc, which sends requests to the controller without starting a server).
-- **Integration tests** call the real services: `OllamaIntegrationTest` (3 tests) checks the HTTP and JSON code against Ollama; `HanaIntegrationTest` (3) and `HanaVectorStoreTest` (8) check the login, that HANA's cosine similarity matches mine, and that the HANA store behaves exactly like the in-memory one. They are skipped, not failed, when Ollama or the HANA settings aren't available.
-
+- **Unit tests** use test doubles (`FakeEmbeddingModel`, `FakeChatModel`) instead of Ollama, so they are fast and give the same result every time. They cover cosine similarity edge cases (such as the zero vector), chunking, the vector store, search and the minimum score, prompt building, citation checking, the embedding cache, configuration errors, the evaluation's loader and scoring rules (including yes/no answers), the amount-range checker, uploading and deleting documents, the access-group filter (including a test that a Finance-only paragraph never reaches another group's prompt), and the REST API's status codes and JSON (with MockMvc, which sends requests to the controller without starting a server).
+- **Integration tests** call the real services: `OllamaIntegrationTest` (3 tests) checks the HTTP and JSON code against Ollama; `HanaIntegrationTest` (3) and `HanaVectorStoreTest` (12) check the login, that HANA's cosine similarity matches mine, and that the HANA store behaves like the in-memory one. They are skipped, not failed, when Ollama or the HANA settings aren't available. The 4 newest HANA tests (deleting a document, access groups) have not yet run against HANA, because the trial instance was offline.
 GitHub Actions runs `mvn test` on every push and pull request. Neither Ollama nor HANA is available there, so the integration tests are skipped in CI.
 
 Passing tests show the code does what it was written to do. They don't show the answers are correct (all tests passed while the system gave a wrong answer about the €4,000 laptop). That is what the evaluation measures.
@@ -176,6 +179,7 @@ Passing tests show the code does what it was written to do. They don't show the 
 
 - `questions.json`: 20 questions, 15 answerable and 5 that no policy covers. For each answerable question, the file records which paragraph holds the answer (`expectedSources`) and which facts the answer must contain (`expectedFacts`). These labels were checked by hand against the policies before any experiment was run.
 - `heldout.json`: 5 questions on rules the main set doesn't use. Run once at the end and never used for tuning.
+- `heldout-comparisons.json`: 7 questions that compare an amount, a number of days or a date with a rule. Written and committed before the code of Experiment 6, and used only to measure it.
 
 **What is measured** (by `AnswerScorer`, run by `Evaluator`):
 
@@ -209,6 +213,7 @@ Retrieval and answering are measured separately because either can fail on its o
 | 3. Larger chat model (`llama3.1:8b`) | 15/15 | 11/15 | Rejected: fixed one answer, broke another |
 | 4. Word-count embeddings instead of `nomic-embed-text` (no threshold) | 10/15 | 6/15 | `nomic-embed-text` kept |
 | 5. Vectors stored and ranked in SAP HANA Cloud instead of memory | 15/15 | 11/15 | Same results; kept as an option |
+| 6. Compare the amount with each rule's range in Java and add the result to the prompt | 15/15 | 10/15 | Rejected: the model still chose the wrong rule (new held-out set 3/7 → 2/7) |
 
 **Findings**
 
@@ -218,6 +223,7 @@ Retrieval and answering are measured separately because either can fail on its o
 4. **A bigger model moved the errors instead of removing them.** `llama3.1:8b` fixed the €4,000 answer but confidently said an €80 gift can be accepted (the limit is €50).
 5. **Refusals come from the prompt, not the minimum score:** with no threshold at all, all 5 unanswerable questions still reached the model and were refused.
 6. **The scorer needed checking too.** Reading the answers by hand caught the automatic score overstating results 4 times, once because of a real bug (see below).
+7. **Doing the comparison in code wasn't enough (Experiment 6).** Java decided exactly whether the amount fell inside each retrieved rule's range and told the model. The model ignored hints that pointed to the right rule (the €4,000 laptop) and followed true hints about rules that didn't apply (the outside-Ireland hotel limit for a hotel in Cork). The hard part is choosing which rule applies, not the arithmetic. On a new held-out set, written before the code, it went from 3/7 to 2/7.
 
 Full details for every run are in [`eval/results.md`](eval/results.md), and the problems found by hand testing before the evaluation are in [`eval/observations.md`](eval/observations.md).
 
@@ -239,6 +245,8 @@ Full details for every run are in [`eval/results.md`](eval/results.md), and the 
 - **Status codes say whose problem it is:** 400 for a blank question (the client's mistake), 503 when Ollama is down (a dependency, so retrying later may work), instead of a 500 that looks like a bug.
 - **A database behind the same interface.** `HanaVectorStore` implements `VectorStore`: vectors go into a `REAL_VECTOR` column and HANA ranks them with `COSINE_SIMILARITY`. The search code didn't change. Before writing any Java, I checked HANA's cosine similarity by hand against my own `VectorMath` on a 2-D example. The store passes the same tests as the in-memory one, plus a test that the vectors survive reconnecting, and the full evaluation gave identical results.
 - **Secrets stay out of the repository.** HANA connection details come from environment variables, the app logs in as its own database user rather than the administrator (least privilege), and the settings object hides the password when printed.
+- **Access control in the search, not after it.** Every chunk carries an access group, and the store skips chunks the asker may not see before ranking (a `WHERE` clause on HANA). A restricted paragraph can't take a place in the top 3 or reach the prompt, even when it is the best match; a test checks exactly that case.
+- **Embed first, then replace.** Indexing and uploading embed every new chunk before removing the old ones, so a failed embedding (for example Ollama stopping mid-upload) leaves the previous version searchable.
 
 ## Challenges and debugging
 
@@ -255,22 +263,24 @@ All entries are in [`DEBUGGING.md`](DEBUGGING.md). Some that shaped the project:
 
 **Limitations of this prototype**
 
-- Tested on a small fictional corpus: 3 policies, 39 paragraphs, 20 main questions. The settings were tuned on those same 20 questions, and the held-out check has only 4 answerable questions, too few to measure overfitting on its own.
-- The keyword scorer can't judge yes/no answers: it marked 3 wrong ones correct because the right number appeared in a wrong answer. Hand-checked numbers are reported above.
+- Tested on a small fictional corpus: 3 policies, 39 paragraphs, 20 main questions. The settings were tuned on those same 20 questions; the two held-out sets have 4 and 7 answerable questions, too few to measure overfitting on their own.
+- The scorer is keyword-based. Yes/no answers are now checked against an expected "yes" or "no", but still by keywords, so "you do not need an itemised receipt" was read as a yes. Hand-checked numbers are reported above.
 - The citation check misses several labels inside one bracket and doesn't detect invented labels.
 - The embedding cache never removes old entries, and a corrupt cache file stops the program.
 - Only flat folders of `.txt` files are loaded, and chunk size is measured in words, not model tokens.
-- The REST API is for one local user: there is no login, and requests share an embedding cache (a plain `HashMap`) that isn't safe for simultaneous writes.
-- The SAP HANA Cloud store runs on a free trial instance that stops every night. Vectors are uploaded one at a time, so starting on HANA takes about 19 s instead of under 1 s, and a database error reaches the API as a 500 rather than a 503.
+- The REST API has no login. A question states its own access group, so anyone can claim to be in Finance, and anyone can upload or delete any document. The group filter shows where access control belongs (in the search, before the model sees anything); it is not secure on its own. Requests also share an embedding cache (a plain `HashMap`) that isn't safe for simultaneous writes.
+- Uploaded documents live only in the vector store: start-up re-indexes `documents/` and clears the store, so they are gone after a restart, even on HANA. Deleting every document makes `/questions` fail, because search refuses an empty store.
+- The SAP HANA Cloud store runs on a free trial instance that stops every night, and it was offline while deleting and access groups were added: that HANA code has tests, but they have only been skipped so far. Vectors are uploaded one at a time (about 19 s to start on HANA instead of under 1 s), and a database error reaches the API as a 500 rather than a 503.
 
-**What a production version would still need:** access control (who may see which document), support for PDF and Word files, a production database instead of a trial instance (the SAP HANA Cloud store exists but is optional), a much larger evaluation set built from real employee questions, comparing amounts and dates in code instead of asking the model, monitoring of answers in use, and protection against instructions hidden inside documents.
+**What a production version would still need:** login, with the access group taken from the signed-in user instead of the request; support for PDF and Word files; a production database instead of a trial instance; a much larger evaluation set built from real employee questions; rules stored as structured data, so code can decide which rule applies (Experiment 6 showed that comparing the amount alone isn't enough); monitoring of answers in use; and protection against instructions hidden inside documents.
 
 **Next steps**
 
-- Login and safe handling of several requests at once, so the REST API could serve more than one local user.
-- An `expectedAnswer` (yes/no) field so the scorer can judge yes/no answers.
-- More unanswerable questions, so that the minimum score and excluding header paragraphs can be measured.
+- Run the new HANA code (deleting a document, access groups) against SAP HANA Cloud. It is written and has tests, but the trial instance was offline, so those tests have only been skipped so far.
 - Batch the HANA inserts (one round trip instead of 39) and use a connection pool, so the database store starts faster and could serve several requests at once.
+- Login, with an admin role for uploading and deleting documents, and safe handling of several requests at once.
+- Rules as structured data (what each rule applies to and its range), so the applicable rule is chosen in code rather than by the model.
+- More unanswerable questions, so that the minimum score and excluding header paragraphs can be measured.
 
 ## Repository layout
 
