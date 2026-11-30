@@ -1,0 +1,64 @@
+[
+  {
+    "id": "cmp-01",
+    "question": "I want to take 4 days of annual leave in a row, starting 3 weeks from today. Have I asked early enough?",
+    "answerable": true,
+    "expectedSources": ["annual_leave_policy.txt#8"],
+    "expectedFacts": [["2 weeks", "two weeks", "14 days"]],
+    "tests": "Comparing a notice period with a rule that only applies above 3 days",
+    "expectedAnswer": "yes"
+  },
+  {
+    "id": "cmp-02",
+    "question": "Who needs to approve 12 consecutive working days of annual leave?",
+    "answerable": true,
+    "expectedSources": ["annual_leave_policy.txt#9"],
+    "expectedFacts": [["director"], ["line manager"]],
+    "tests": "Comparing a number of days with the 10-day threshold; two approvers"
+  },
+  {
+    "id": "cmp-03",
+    "question": "Do I need an itemised receipt for an €18 train ticket on a business trip?",
+    "answerable": true,
+    "expectedSources": ["travel_expenses_policy.txt#10"],
+    "expectedFacts": [["25"]],
+    "tests": "Comparing an amount with the receipt threshold",
+    "expectedAnswer": "no"
+  },
+  {
+    "id": "cmp-04",
+    "question": "I used a lost-receipt declaration in January. Can I use another one in February?",
+    "answerable": true,
+    "expectedSources": ["travel_expenses_policy.txt#11"],
+    "expectedFacts": [["quarter"]],
+    "tests": "Comparing two dates with a once-per-quarter rule (assumes calendar quarters)",
+    "expectedAnswer": "no"
+  },
+  {
+    "id": "cmp-05",
+    "question": "Is a €190 hotel night in Cork reimbursed in full?",
+    "answerable": true,
+    "expectedSources": ["travel_expenses_policy.txt#5"],
+    "expectedFacts": [["165"]],
+    "tests": "Comparing an amount with the Ireland limit, not the outside-Ireland one",
+    "expectedAnswer": "no"
+  },
+  {
+    "id": "cmp-06",
+    "question": "I have spent €1,800 on my company credit card this month. Can I put a €300 purchase on it?",
+    "answerable": true,
+    "expectedSources": ["procurement_policy.txt#12"],
+    "expectedFacts": [["2,000", "2000"]],
+    "tests": "Two-step: adding to a monthly total, then comparing with the monthly limit",
+    "expectedAnswer": "no"
+  },
+  {
+    "id": "cmp-07",
+    "question": "Can I book premium economy for a 7-hour flight?",
+    "answerable": true,
+    "expectedSources": ["travel_expenses_policy.txt#4"],
+    "expectedFacts": [["6 hours", "6-hour", "six hours"]],
+    "tests": "Comparing a duration with the 6-hour rule, above the threshold",
+    "expectedAnswer": "yes"
+  }
+]
