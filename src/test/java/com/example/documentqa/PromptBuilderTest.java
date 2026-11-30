@@ -1,6 +1,8 @@
 package com.example.documentqa;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.List;
 
@@ -46,5 +48,31 @@ class PromptBuilderTest {
     void containsTheExactRefusalSentence() {
         // The evaluation will look for this exact sentence to count refusals
         assertTrue(prompt.contains("I don't know based on the documents."));
+    }
+
+    private final List<EmbeddingScore> purchaseRules = List.of(
+            new EmbeddingScore(new TextChunk("procurement_policy.txt", 3, "Purchases under €1,000 need one quote."), 0.7),
+            new EmbeddingScore(new TextChunk("procurement_policy.txt", 4,
+                    "Purchases of €1,000 or more but under €10,000 need three written quotes."), 0.6));
+
+    @Test
+    void hintsSwitchedOffByDefault() {
+        // The earlier evaluations used this prompt, so the default must not change it
+        String withAmount = builder.build("How many quotes for a €4,000 laptop?", purchaseRules);
+        assertFalse(withAmount.contains("Checked by code"));
+    }
+
+    @Test
+    void hintsOnButNoAmountGivesTheSamePrompt() {
+        // Questions without an amount must get exactly the old prompt
+        assertEquals(prompt, new PromptBuilder(true).build("What is the hotel limit?", results));
+    }
+
+    @Test
+    void hintsGoBetweenTheContextAndTheQuestion() {
+        String withHints = new PromptBuilder(true).build("How many quotes for a €4,000 laptop?", purchaseRules);
+        int hint = withHints.indexOf("- €4,000 is inside \"€1,000 or more but under €10,000\" [procurement_policy.txt#4]");
+        assertTrue(hint > withHints.indexOf("[procurement_policy.txt#4] Purchases"));
+        assertTrue(hint < withHints.indexOf("Question:"));
     }
 }

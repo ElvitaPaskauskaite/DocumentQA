@@ -52,7 +52,7 @@ public record Pipeline(
 		// Save straight away, so new chunk vectors survive even if the program stops early
 		cache.save();
 
-		AnswerService answerService = new AnswerService(search, new PromptBuilder(),
+		AnswerService answerService = new AnswerService(search, new PromptBuilder(config.getComparisonHints()),
 				new OllamaChatModel(config.getChatModel()), config.getTopK(), config.getMinScore());
 
 		// Copies, so code using the pipeline can't change the lists it was built from

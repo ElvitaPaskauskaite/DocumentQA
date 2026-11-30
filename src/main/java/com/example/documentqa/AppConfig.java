@@ -46,4 +46,14 @@ public class AppConfig {
 		}
 		return value;
 	}
+
+	// Whether amount comparisons done in Java (RangeChecker) are added to the prompt.
+	// Only true or false: Boolean.parseBoolean would quietly read a typo like "ture" as false
+	public boolean getComparisonHints() {
+		String value = get("prompt.comparison-hints");
+		if (!value.equals("true") && !value.equals("false")) {
+			throw new IllegalStateException("Setting 'prompt.comparison-hints' must be true or false, not '" + value + "'");
+		}
+		return value.equals("true");
+	}
 }

@@ -35,7 +35,8 @@ public class Evaluator {
                 + " | Chat model: " + config.getChatModel() + " (temperature 0) | Vector store: " + pipeline.storeName());
         System.out.println("Chunks: " + chunks.size() + " (max " + config.getChunkMaxWords()
                 + " words, overlap " + config.getChunkOverlapWords() + ") | top-k: "
-                + config.getTopK() + " | min-score: " + config.getMinScore());
+                + config.getTopK() + " | min-score: " + config.getMinScore()
+                + " | comparison hints: " + config.getComparisonHints());
         System.out.println();
         System.out.printf("%-10s %-10s %-6s %-6s %-8s%n", "id", "retrieved", "cited", "facts", "refused");
 

@@ -2,6 +2,7 @@ package com.example.documentqa;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -94,6 +95,15 @@ class AppConfigTest {
     }
 
     @Test
+    void comparisonHintsAcceptsOnlyTrueOrFalse() throws Exception {
+        assertTrue(configWith("prompt.comparison-hints=true\n").getComparisonHints());
+        assertFalse(configWith("prompt.comparison-hints=false\n").getComparisonHints());
+        // A typo must fail, not quietly switch the hints off
+        assertThrows(IllegalStateException.class,
+                () -> configWith("prompt.comparison-hints=ture\n").getComparisonHints());
+    }
+
+    @Test
     void realApplicationPropertiesHasEverySetting() throws Exception {
         // Maven and Eclipse both run from the project folder, so this relative path
         // is the same file Main reads. Fails if a setting is renamed or removed.
@@ -108,5 +118,6 @@ class AppConfigTest {
         assertDoesNotThrow(config::getChunkMaxWords);
         assertDoesNotThrow(config::getChunkOverlapWords);
         assertDoesNotThrow(config::getVectorStore);
+        assertDoesNotThrow(config::getComparisonHints);
     }
 }
