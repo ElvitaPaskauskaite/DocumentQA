@@ -22,13 +22,37 @@ public class SemanticSearchService {
 	// Embed every chunk first, then replace the store's contents. If an embedding fails,
 	// the store keeps the chunks it had before instead of being left half-filled.
 	public void index(List<TextChunk> chunks) throws Exception {
+		List<double[]> vectors = embedAll(chunks);
+
+		store.clear(); // start over if index is called again
+		store.addAll(chunks, vectors);
+	}
+
+	// Replace one document's chunks. Embeds the new chunks first, so a failed embedding
+	// leaves the old version searchable; only then removes the old chunks and adds the new
+	public void replaceDocument(String sourceName, List<TextChunk> chunks) throws Exception {
+		for (TextChunk chunk : chunks) {
+			if (!chunk.getSourceName().equals(sourceName)) {
+				throw new IllegalArgumentException(chunk.getKey() + " does not belong to " + sourceName);
+			}
+		}
+		List<double[]> vectors = embedAll(chunks);
+		store.removeSource(sourceName);
+		store.addAll(chunks, vectors);
+	}
+
+	// Remove one document. Returns how many chunks were removed; 0 means no such document
+	public int removeDocument(String sourceName) {
+		return store.removeSource(sourceName);
+	}
+
+	// One vector per chunk, in the same order, so they can be passed to addAll together
+	private List<double[]> embedAll(List<TextChunk> chunks) throws Exception {
 		List<double[]> vectors = new ArrayList<>();
 		for (TextChunk chunk : chunks) {
 			vectors.add(model.embed(chunk.getContent())); // text -> numbers
 		}
-
-		store.clear(); // start over if index is called again
-		store.addAll(chunks, vectors);
+		return vectors;
 	}
 
 	// Embed the question and let the store return the best topK

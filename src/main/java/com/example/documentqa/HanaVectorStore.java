@@ -131,6 +131,18 @@ public class HanaVectorStore implements VectorStore, AutoCloseable {
 	}
 
 	@Override
+	public int removeSource(String sourceName) {
+		// The name is a ? parameter, so it can't change the SQL. executeUpdate returns the row count
+		try (PreparedStatement statement = connection.prepareStatement(
+				"DELETE FROM " + table + " WHERE SOURCE_NAME = ?")) {
+			statement.setString(1, sourceName);
+			return statement.executeUpdate();
+		} catch (SQLException e) {
+			throw failed("remove " + sourceName, e);
+		}
+	}
+
+	@Override
 	public void close() throws SQLException {
 		connection.close();
 	}

@@ -10,9 +10,21 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class PipelineConfig {
 
+	// Built once at start-up. Both beans below come from this one Pipeline, so documents
+	// uploaded through the API go into the same store that questions are answered from
 	@Bean
-	public AnswerService answerService() throws Exception {
-		AppConfig config = new AppConfig("application.properties");
-		return Pipeline.build(config).answerService();
+	public Pipeline pipeline() throws Exception {
+		return Pipeline.build(new AppConfig("application.properties"));
+	}
+
+	// Spring passes in the Pipeline bean above, because the parameter type matches
+	@Bean
+	public AnswerService answerService(Pipeline pipeline) {
+		return pipeline.answerService();
+	}
+
+	@Bean
+	public DocumentService documentService(Pipeline pipeline) {
+		return pipeline.documentService();
 	}
 }

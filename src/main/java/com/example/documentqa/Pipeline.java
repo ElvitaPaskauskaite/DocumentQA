@@ -15,7 +15,8 @@ public record Pipeline(
 		String embedderName,
 		String storeName,
 		long indexMillis,
-		AnswerService answerService) {
+		AnswerService answerService,
+		DocumentService documentService) {
 
 	// The normal set-up: the embedding model from the settings, wrapped in the cache
 	public static Pipeline build(AppConfig config) throws Exception {
@@ -55,9 +56,13 @@ public record Pipeline(
 		AnswerService answerService = new AnswerService(search, new PromptBuilder(config.getComparisonHints()),
 				new OllamaChatModel(config.getChatModel()), config.getTopK(), config.getMinScore());
 
+		// Shares the search service (and so the store) with answerService, so an uploaded
+		// document can be asked about straight away
+		DocumentService documentService = new DocumentService(splitter, search);
+
 		// Copies, so code using the pipeline can't change the lists it was built from
 		return new Pipeline(List.copyOf(documents), List.copyOf(chunks), cache,
-				embedderName, config.getVectorStore(), indexMillis, answerService);
+				embedderName, config.getVectorStore(), indexMillis, answerService, documentService);
 	}
 
 	// vector.store=memory keeps vectors in a Java map; vector.store=hana stores and searches them

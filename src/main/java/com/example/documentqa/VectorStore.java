@@ -31,4 +31,8 @@ public interface VectorStore {
 
 	// Remove everything
 	void clear();
+
+	// Remove every chunk of one document (e.g. "travel_expenses_policy.txt") and return
+	// how many were removed, so callers can tell an unknown document from a deleted one
+	int removeSource(String sourceName);
 }

@@ -114,4 +114,43 @@ class SemanticSearchServiceTest {
         assertEquals(List.of("travel.txt#5", "travel.txt#11", "procurement.txt#4"),
                 keys(service.search("hotel question", 3)));
     }
+
+    @Test
+    void replaceDocumentSwapsOnlyThatDocument() throws Exception {
+        service.index(chunks);
+
+        // travel.txt now has one paragraph; procurement.txt is untouched
+        service.replaceDocument("travel.txt", List.of(new TextChunk("travel.txt", 1, "Meals are €62 per day.")));
+
+        assertEquals(2, store.size());
+        assertEquals(List.of("travel.txt#1", "procurement.txt#4"), keys(service.search("hotel question", 3)));
+    }
+
+    @Test
+    void failedEmbeddingDuringReplaceKeepsTheOldVersion() throws Exception {
+        service.index(chunks);
+        TextChunk unknown = new TextChunk("travel.txt", 1, "Text with no fake vector.");
+
+        assertThrows(IllegalArgumentException.class, () -> service.replaceDocument("travel.txt", List.of(unknown)));
+
+        assertEquals(3, store.size());
+    }
+
+    @Test
+    void chunksFromAnotherDocumentAreRejected() throws Exception {
+        service.index(chunks);
+
+        assertThrows(IllegalArgumentException.class, () -> service.replaceDocument("travel.txt", List.of(quotes)));
+
+        assertEquals(3, store.size());   // nothing was removed
+    }
+
+    @Test
+    void removeDocumentReturnsHowManyChunksWentAway() throws Exception {
+        service.index(chunks);
+
+        assertEquals(2, service.removeDocument("travel.txt"));
+        assertEquals(0, service.removeDocument("missing.txt"));
+        assertEquals(1, store.size());
+    }
 }

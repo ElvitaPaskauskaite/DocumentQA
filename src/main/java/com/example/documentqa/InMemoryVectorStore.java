@@ -50,4 +50,11 @@ public class InMemoryVectorStore implements VectorStore {
 	public void clear() {
 		entries.clear();
 	}
+
+	@Override
+	public int removeSource(String sourceName) {
+		int before = entries.size();
+		entries.values().removeIf(entry -> entry.chunk().getSourceName().equals(sourceName));
+		return before - entries.size();
+	}
 }

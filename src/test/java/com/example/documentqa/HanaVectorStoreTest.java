@@ -106,6 +106,25 @@ class HanaVectorStoreTest {
         assertTrue(store.search(query, 3).isEmpty());
     }
 
+    @Test
+    void removeSourceRemovesOnlyThatDocument() {
+        store.add(new TextChunk("doc.txt", 1, "Chunk 1"), new double[] {1, 0});
+        store.add(new TextChunk("other.txt", 1, "Other 1"), new double[] {1, 0});
+        store.add(new TextChunk("doc.txt", 2, "Chunk 2"), new double[] {1, 1});
+
+        assertEquals(2, store.removeSource("doc.txt"));
+
+        assertEquals(List.of("other.txt#1"), keys(store.search(query, 3)));
+    }
+
+    @Test
+    void removingAnUnknownSourceRemovesNothing() {
+        store.add(chunk(1), new double[] {1, 0});
+
+        assertEquals(0, store.removeSource("missing.txt"));
+        assertEquals(1, store.size());
+    }
+
     // What the database adds over InMemoryVectorStore: the vectors outlive the connection
     @Test
     void vectorsAreStillThereAfterReconnecting() throws Exception {
